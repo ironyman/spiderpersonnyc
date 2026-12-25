@@ -1,0 +1,1 @@
+import{t as o}from"./rolldown-runtime-7wO0g93q.js";var r,t,a;function n(){return(n=o(()=>{r={x:-564.27,z:1242.17},t={x:-206.76,z:986.46,yaw:.46},a=[[-516.5,1222.5],[-512,1216],[-506.4,1210.6]]}))()}export{n as i,a as n,t as r,r as t};

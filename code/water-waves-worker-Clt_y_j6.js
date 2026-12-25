@@ -1,0 +1,1 @@
+import{t as r}from"./rolldown-runtime-7wO0g93q.js";import{n as t,t as o}from"./sum-B5-cDjz9.js";var e;function s(){return(s=r(()=>{o(),e=t(),self.postMessage(e,[e.buffer]),typeof WorkerGlobalScope<"u"&&self.name.startsWith("~")&&self.postMessage("\0here")}))()}s();

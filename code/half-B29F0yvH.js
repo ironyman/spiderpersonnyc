@@ -1,0 +1,1 @@
+import{t as o}from"./rolldown-runtime-7wO0g93q.js";function u(n){let a=n<0?32768:0;t[0]=Math.min(65e3,Math.abs(n));let e=(r[0]>>>23)-112;return e<=0?a|Math.round(t[0]*16777216):a|(e<<10)+(r[0]>>>13&1023)}var t,r;function i(){return(i=o(()=>{t=new Float32Array(1),r=new Uint32Array(t.buffer)}))()}export{i as n,u as t};

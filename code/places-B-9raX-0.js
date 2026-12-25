@@ -1,0 +1,1 @@
+import{t as r}from"./rolldown-runtime-7wO0g93q.js";import{i as o,n as s}from"./places-YSgzasqw.js";function e(){return(e=r(()=>{o(),self.addEventListener("message",t=>{let a=t.data?.gaps;a&&(s(a),t.stopImmediatePropagation())})}))()}export{e as t};
