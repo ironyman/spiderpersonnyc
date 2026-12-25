@@ -1623,6 +1623,18 @@ export function createSwing({ ctx, walker, posts, look, Vector3, Mesh, Geometry,
     rest,
     wing,
     broom,
+    // put on the broom at a point in the air, facing `yaw` (used by games.js)
+    fly(x, y, z, yaw) {
+      at.set(x, y, z);
+      walker.yaw = yaw;
+      reset();
+      mouse.pitch = 0;
+      mode = "broom";
+    },
+    // the way the eye points, as of the last tick in the air
+    get forward() {
+      return fwd;
+    },
     get speed() {
       return mode === "ground"
         ? Math.hypot(walker.speed, strafe)

@@ -46,6 +46,7 @@ THE SOFTWARE.
 */
 import { n as e, t } from "./rolldown-runtime-7wO0g93q.js";
 import { createSwing } from "./swing.js"; // added: on-foot swinging and climbing
+import { createGames } from "./games.js"; // added: minigames played on the broom
 import { t as n } from "./places-BCaZKFKK.js";
 import {
   $ as r,
@@ -35954,7 +35955,7 @@ function bG() {
               0.004 * GU(a, 0.4, 43) + (sw?.roll ?? 0),
             ),
             (this.view.fov = _G + (sw?.fov ?? 0)),
-            sw && SW.frame(r, this.view));
+            sw && (SW.frame(r, this.view), GM?.frame(r, this.view)));
         }
       }));
   }))();
@@ -40088,6 +40089,11 @@ function swOff() {
     (KX = null),
     Xj(`ride`, null));
 }
+// added: put the rider on the broom at a point in the air, for a minigame
+function gmGo(e, t, n, r) {
+  if ((CX.rider.state === `riding` && swOff(), CX.rider.state !== `walking` || IX >= 0)) return !1;
+  return (SW.fly(e, t, n, r), eX(e, n, r), !0);
+}
 // added: bring the bike to the nearest street and ride on
 function swOn() {
   if (CX.rider.state !== `walking` || IX >= 0) return;
@@ -40351,6 +40357,7 @@ var gX,
   uZ,
   dZ,
   SW, // added: the on-foot swinging and climbing (swing.js)
+  GM, // added: the minigames (games.js)
   swWas = !1,
   swAuto = !1;
 function fZ() {
@@ -40485,6 +40492,19 @@ function fZ() {
               Material: vo,
             })),
             (window.__swing = SW),
+            (GM = createGames({
+              ctx: CX,
+              swing: SW,
+              walker: TX,
+              toWorld: gt,
+              go: gmGo,
+              Vector3: z,
+              Mesh: Ee,
+              Geometry: te,
+              Attribute: B,
+              Material: vo,
+            })),
+            (window.__games = GM),
             jle(CX),
             CX.bus.on(`jump`, ({ x: e, z: t, yaw: n, y: r }) => {
               if (
@@ -40591,7 +40611,7 @@ function fZ() {
           // added: the first time the ride begins, start on foot beside the bike
           swAuto || (e.state === `riding` && (swOff(), (swAuto = CX.rider.state === `walking`)));
           let swNow = e.state === `walking` && IX < 0;
-          (swNow ? swWas || SW.entered() : SW.rest(), (swWas = swNow));
+          (swNow ? swWas || SW.entered() : (SW.rest(), GM.rest()), (swWas = swNow));
           switch (e.state) {
             case `riding`:
               Ble(t);
@@ -40603,7 +40623,7 @@ function fZ() {
               uX(t);
               break;
             case `walking`:
-              IX >= 0 ? ((IX += t), (IX > bX || lY.go > 0) && sX()) : SW.step(t, lY);
+              IX >= 0 ? ((IX += t), (IX > bX || lY.go > 0) && sX()) : (SW.step(t, lY), GM.step(t, lY));
               break;
             case `inside`:
               (TX.step(t, lY), JX && iY(JX, TX.at.x, TX.at.z) < -0.75 && fX());
@@ -51985,7 +52005,51 @@ function cde(e, t) {
       ...rde(t.place(), e.rider.at),
     ];
   }
-  let g = { Finds: h, Settings: p, Controls: m };
+  // added: the minigames page of the pause menu
+  function gm() {
+    return [
+      W8(`p`, ``, GM.about),
+      d(
+        `Pitches in the sky`,
+        f,
+        () => GM.shown,
+        (e) => GM.show(e),
+      ),
+      ...GM.pitches.map((e, t) =>
+        W8(
+          `div`,
+          `row`,
+          W8(`span`, ``, e.name),
+          G8(
+            `go`,
+            () => {
+              (T.hide(), GM.play(t));
+            },
+            `Play here`,
+          ),
+        ),
+      ),
+      ...(GM.playing
+        ? [
+            W8(
+              `div`,
+              `row`,
+              W8(`span`, ``, `Match in play`),
+              G8(
+                `go`,
+                () => {
+                  (GM.end(), _(`Minigames`, !0));
+                },
+                `End match`,
+              ),
+            ),
+          ]
+        : []),
+      W8(`h3`, ``, `Broom hoops`),
+      ...GM.rules.map((e) => W8(`p`, ``, e)),
+    ];
+  }
+  let g = { Finds: h, Settings: p, Controls: m, Minigames: gm };
   function _(e, t) {
     ((o = e), (s = t), i.classList.toggle(`in`, t));
     for (let t of n.querySelectorAll(`button`)) t.classList.toggle(`at`, t.dataset.leaf === e);
@@ -52037,6 +52101,7 @@ function cde(e, t) {
       r(`Finds`, () => _(`Finds`, !0), a ? i + ` of ` + a : ``, `Finds`),
       r(`Settings`, () => _(`Settings`, !0), ``, `Settings`),
       r(`Controls`, () => _(`Controls`, !0), ``, `Controls`),
+      r(`Minigames`, () => _(`Minigames`, !0), ``, `Minigames`), // added
       r(`Credits`, () => {
         v();
       }),
