@@ -39703,6 +39703,8 @@ function GY() {
         KeyF: `foot`, // added: on and off the bike anywhere
         KeyK: `keys`, // added: the on-foot keys
         KeyT: `aim`, // added: web targeting markers on and off
+        KeyG: `wing`, // added: wingsuit open and closed
+        KeyN: `broom`, // added: on and off the flying broom
       }),
       (NY = {
         hop: 0,
@@ -40349,7 +40351,8 @@ var gX,
   uZ,
   dZ,
   SW, // added: the on-foot swinging and climbing (swing.js)
-  swWas = !1;
+  swWas = !1,
+  swAuto = !1;
 function fZ() {
   return (fZ = t(() => {
     (R(),
@@ -40577,10 +40580,16 @@ function fZ() {
                       ? e.state === `walking` && SW.help()
                       : t === `aim`
                         ? e.state === `walking` && SW.targets()
+                        : t === `wing`
+                          ? e.state === `walking` && SW.wing()
+                          : t === `broom`
+                            ? e.state === `walking` && SW.broom()
                   : t === `bell`
                     ? e.state !== `inside` && CX.bus.send(`bell`, void 0)
                     : ((e.view = e.view === `bars` ? `chase` : `bars`),
                       CX.bus.send(`view`, e.view)));
+          // added: the first time the ride begins, start on foot beside the bike
+          swAuto || (e.state === `riding` && (swOff(), (swAuto = CX.rider.state === `walking`)));
           let swNow = e.state === `walking` && IX < 0;
           (swNow ? swWas || SW.entered() : SW.rest(), (swWas = swNow));
           switch (e.state) {
@@ -53003,9 +53012,22 @@ function _9() {
                 (f.update(E),
                 x?.update(E),
                 u || p.update(),
-                (k = A.speed > 0.6 ? 1.5 : k - E),
-                q8(h, String(Math.round(Math.abs(A.speed) * f9))),
-                K8(g, `on`, !u && k > 0 && A.state === `riding` && !(t && A.view === `bars`)),
+                // added: on foot the readout shows the walker's speed, in the air included
+                (k = (A.state === `walking` ? (SW?.speed ?? 0) : A.speed) > 0.6 ? 1.5 : k - E),
+                q8(
+                  h,
+                  String(
+                    Math.round(Math.abs(A.state === `walking` ? (SW?.speed ?? 0) : A.speed) * f9),
+                  ),
+                ),
+                K8(
+                  g,
+                  `on`,
+                  !u &&
+                    k > 0 &&
+                    (A.state === `riding` || A.state === `walking`) &&
+                    !(t && A.view === `bars`),
+                ),
                 (l -= E),
                 c > 0 && (c -= E) <= 0 && (l = 0.9),
                 c <= 0 && l <= 0 && s.length)

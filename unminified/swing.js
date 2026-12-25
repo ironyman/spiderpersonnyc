@@ -66,7 +66,10 @@ export function createSwing({ ctx, walker, posts, look, Vector3, Mesh, Geometry,
   const a = { x: 0, y: 0, z: 0 };
   const b = { x: 0, y: 0, z: 0 };
 
-  let mode = "ground"; // ground | air | swing | climb | zip
+  let mode = "ground"; // ground | air | swing | climb | zip | wing | broom
+  let keyPitch = -0.15; // where the wingsuit points when it is steered by keys
+  let headingWas = 0;
+  let bank = 0; // how hard the flight is turning, for the roll of the view
   let rope = 0;
   let ropeWant = 0;
   let side = 1; // which side the next web goes to; alternates
@@ -972,6 +975,120 @@ export function createSwing({ ctx, walker, posts, look, Vector3, Mesh, Geometry,
     }
   }
 
+  // ---- flying -------------------------------------------------------------
+
+  // The way the eye points, as a unit vector left in `fwd`.
+  const fwd = { x: 0, y: 0, z: -1 };
+  function facing(pitch) {
+    const yaw = aimYaw();
+    const flat = Math.cos(pitch);
+    fwd.x = Math.sin(yaw) * flat;
+    fwd.y = Math.sin(pitch);
+    fwd.z = -Math.cos(yaw) * flat;
+  }
+
+  // Wingsuit. The suit turns the fall towards where it is pointed, the faster the
+  // better, without adding any speed of its own: height is traded for speed in a
+  // dive and speed for height in a pull-up, and drag takes a little all the time.
+  // Too slow and it stops flying until the fall has built the speed up again.
+  function gliding(dt, input) {
+    if (input.hopNow || input.webNow) {
+      mode = "air";
+      if (attach()) return;
+      mode = "wing";
+    }
+    if (!mouse.on) {
+      // W noses down, S pulls up
+      const push = input.brake > 0.1 ? input.brake : -input.go;
+      keyPitch = clamp(keyPitch + push * 0.9 * dt, -1.2, 0.8);
+    }
+    facing(mouse.on ? aimPitch() : keyPitch);
+    vel.y -= G * dt;
+    let s = Math.hypot(vel.x, vel.y, vel.z) || 1e-6;
+    const grip = clamp((s - 5) / 13, 0, 1) * 3.2 * dt;
+    let dx = vel.x / s + (fwd.x - vel.x / s) * grip;
+    let dy = vel.y / s + (fwd.y - vel.y / s) * grip;
+    let dz = vel.z / s + (fwd.z - vel.z / s) * grip;
+    const n = Math.hypot(dx, dy, dz) || 1;
+    s -= 0.0038 * s * s * dt;
+    vel.x = (dx / n) * s;
+    vel.y = (dy / n) * s;
+    vel.z = (dz / n) * s;
+    const before = at.y;
+    const hit = move(dt);
+    if (hit && !hitMover) {
+      const fx = Math.sin(walker.yaw);
+      const fz = -Math.cos(walker.yaw);
+      if (wall.nx * fx + wall.nz * fz < -0.4) return startClimb();
+    }
+    const g = groundAt(at.x, at.z, Math.max(before, at.y) + 0.1);
+    if (at.y <= g) land(g);
+  }
+
+  function wing() {
+    if (mode === "wing") {
+      mode = "air";
+      say("Wingsuit closed", 1.5);
+    } else if (mode === "air" || mode === "swing" || mode === "zip") {
+      mode = "wing";
+      keyPitch = clamp(Math.atan2(vel.y, Math.hypot(vel.x, vel.z) || 1), -0.6, 0.2);
+      say(
+        mouse.on
+          ? "Wingsuit \u00b7 look where to fly \u00b7 dive for speed, pull up to climb \u00b7 G closes"
+          : "Wingsuit \u00b7 A D turn \u00b7 W dive, S pull up \u00b7 G closes",
+        4,
+      );
+    } else say("Jump or fall first, then G opens the wingsuit", 2.5);
+  }
+
+  // Flying broom. No weight: it goes where the eye points while W is held, hangs
+  // in the air when nothing is, and Space and C lift and lower it.
+  const BROOM = 22;
+  const BROOM_FAST = 48;
+  function riding(dt, input) {
+    facing(mouse.on ? aimPitch() : (look()?.pitch ?? 0));
+    const rx = -fwd.z;
+    const rz = fwd.x;
+    const flat = Math.hypot(rx, rz) || 1;
+    const go = input.brake > 0.1 ? -6 * input.brake : input.go * (input.stand ? BROOM_FAST : BROOM);
+    const side = mouse.on ? input.steer * 9 : 0;
+    const lift = (input.hop ? 9 : 0) - (input.skid ? 9 : 0);
+    const k = ease(go || side || lift ? 0.55 : 0.8, dt);
+    vel.x += (fwd.x * go + (rx / flat) * side - vel.x) * k;
+    vel.y += (fwd.y * go + lift - vel.y) * k;
+    vel.z += (fwd.z * go + (rz / flat) * side - vel.z) * k;
+    const before = at.y;
+    move(dt);
+    // skims the street, a roof or a deck rather than landing
+    const g = groundAt(at.x, at.z, Math.max(before, at.y) + 0.1) + 0.35;
+    if (at.y < g) {
+      at.y = g;
+      if (vel.y < 0) vel.y = 0;
+    }
+  }
+
+  function broom() {
+    if (mode === "broom") {
+      mode = "air";
+      say("Off the broom", 1.5);
+      return;
+    }
+    if (mode === "ground") at.y += 0.4;
+    else if (mode === "climb") {
+      at.x += wall.nx * 0.6;
+      at.z += wall.nz * 0.6;
+    }
+    if (mode !== "air" && mode !== "wing") vel.x = vel.y = vel.z = 0;
+    walker.speed = strafe = 0;
+    mode = "broom";
+    say(
+      mouse.on
+        ? "Broom \u00b7 W flies where you look \u00b7 Shift faster \u00b7 Space up, C down \u00b7 N gets off"
+        : "Broom \u00b7 W forward, A D turn \u00b7 Shift faster \u00b7 Space up, C down \u00b7 N gets off",
+      4,
+    );
+  }
+
   function recover() {
     if (!safe.set) return;
     at.set(safe.x, safe.y, safe.z);
@@ -1026,12 +1143,17 @@ export function createSwing({ ctx, walker, posts, look, Vector3, Mesh, Geometry,
       }
       walker.yaw = wrap(walker.yaw + turn);
     }
-    if (zipNow && mode !== "zip") zip();
+    if (zipNow && mode !== "zip" && mode !== "broom") zip();
+    const heading = mouse.on ? view.heading : walker.yaw;
+    bank += (clamp(wrap(heading - headingWas) / dt, -3, 3) - bank) * ease(0.2, dt);
+    headingWas = heading;
 
     if (mode === "ground") onGround(dt, input);
     else if (mode === "air") inAir(dt, input);
     else if (mode === "swing") swinging(dt, input);
     else if (mode === "climb") climbing(dt, input);
+    else if (mode === "wing") gliding(dt, input);
+    else if (mode === "broom") riding(dt, input);
     else zipping(dt);
 
     if (mode !== "ground") walker.speed = 0;
@@ -1041,15 +1163,18 @@ export function createSwing({ ctx, walker, posts, look, Vector3, Mesh, Geometry,
 
     // what the camera should add
     view.air = mode !== "ground";
-    const hs = Math.hypot(vel.x, vel.z);
+    const flying = mode === "wing" || mode === "broom";
+    const hs = flying ? Math.hypot(vel.x, vel.y, vel.z) : Math.hypot(vel.x, vel.z);
     want.fov = mode === "ground" ? Math.max(0, walker.speed - WALK) * 0.8 : Math.min(20, hs * 0.55);
     want.pitch = mouse.on
       ? 0
       : mode === "climb"
         ? 0.95
-        : mode === "ground"
+        : mode === "ground" || mode === "broom"
           ? 0
-          : clamp(vel.y / 45, -0.3, 0.3);
+          : mode === "wing"
+            ? keyPitch + 0.09
+            : clamp(vel.y / 45, -0.3, 0.3);
     if (!mouse.on) view.heading = walker.yaw;
     // on a wall the eye leans out from it and looks up the facade
     want.x = mode === "climb" ? wall.nx * 1.1 : 0;
@@ -1059,7 +1184,8 @@ export function createSwing({ ctx, walker, posts, look, Vector3, Mesh, Geometry,
       const rz = Math.sin(walker.yaw);
       const sideways = (anchor.x - at.x) * rx + (anchor.z - at.z) * rz;
       want.roll = clamp(Math.atan2(sideways, Math.max(4, anchor.y - at.y)) * 0.3, -0.22, 0.22);
-    } else want.roll = 0;
+    } else if (flying) want.roll = clamp(-bank * 0.22, -0.5, 0.5); // lean into the turn
+    else want.roll = 0;
   }
 
   // ---- what is seen ------------------------------------------------------
@@ -1076,6 +1202,43 @@ export function createSwing({ ctx, walker, posts, look, Vector3, Mesh, Geometry,
   line.renderOrder = 4;
   ctx.scene.add(line);
 
+  // the handle of the broom, seen below the eye and running on ahead
+  const stickPosition = new Attribute(new Float32Array(12), 3);
+  const stickGeometry = new Geometry();
+  stickGeometry.setAttribute("position", stickPosition);
+  stickGeometry.setIndex(new Attribute(new Uint16Array([0, 1, 2, 2, 1, 3]), 1));
+  const stick = new Mesh(stickGeometry, new Material({ color: 0x2e1c10, side: 2, fog: false }));
+  stick.name = "swing.broom";
+  stick.frustumCulled = false;
+  stick.visible = false;
+  stick.renderOrder = 4;
+  ctx.scene.add(stick);
+  const tip = new Vector3();
+  function drawStick(cam) {
+    stick.visible = mode === "broom";
+    if (!stick.visible) return;
+    hand.set(0, -0.62, -0.25).applyQuaternion(cam.turn).add(cam.at);
+    tip.set(0, -0.5, -1.7).applyQuaternion(cam.turn).add(cam.at);
+    // a flat strip, lying across the line of sight
+    ahead.set(1, 0, 0).applyQuaternion(cam.turn);
+    const p = stickPosition.array;
+    const near = 0.035;
+    const far = 0.028;
+    p[0] = hand.x - ahead.x * near;
+    p[1] = hand.y - ahead.y * near;
+    p[2] = hand.z - ahead.z * near;
+    p[3] = hand.x + ahead.x * near;
+    p[4] = hand.y + ahead.y * near;
+    p[5] = hand.z + ahead.z * near;
+    p[6] = tip.x - ahead.x * far;
+    p[7] = tip.y - ahead.y * far;
+    p[8] = tip.z - ahead.z * far;
+    p[9] = tip.x + ahead.x * far;
+    p[10] = tip.y + ahead.y * far;
+    p[11] = tip.z + ahead.z * far;
+    stickPosition.needsUpdate = true;
+  }
+
   function frame(dt, cam) {
     const k = ease(0.14, dt);
     view.pitch += (want.pitch - view.pitch) * k;
@@ -1090,6 +1253,7 @@ export function createSwing({ ctx, walker, posts, look, Vector3, Mesh, Geometry,
       if (mouse.on) cross.classList.toggle("hit", sight(ZIP_REACH) < 1);
     }
     preview(dt, cam);
+    drawStick(cam);
     const drawn = mode === "swing" || mode === "zip";
     line.visible = drawn;
     if (!drawn) return;
@@ -1137,7 +1301,7 @@ export function createSwing({ ctx, walker, posts, look, Vector3, Mesh, Geometry,
   let webMark = null;
   let zipMark = null;
   function preview(dt, cam) {
-    const show = targeting && active && mode !== "swing" && mode !== "zip";
+    const show = targeting && active && mode !== "swing" && mode !== "zip" && mode !== "broom";
     if (!show) {
       webAim.on = zipAim.on = false;
       aimAge = 1;
@@ -1249,6 +1413,8 @@ export function createSwing({ ctx, walker, posts, look, Vector3, Mesh, Geometry,
     ["Drag", "without mouse look: look around"],
     ["F", "call the bike and ride \u00b7 while riding: get off anywhere"],
     ["R", "back to the last firm ground"],
+    ["G", "in the air: wingsuit \u00b7 look (or A D, W S) to steer, dive for speed"],
+    ["N", "flying broom \u00b7 W flies where you look, Shift faster, Space up, C down"],
     ["T", "web targeting on or off: marks what the left and right buttons would hit"],
     ["K", "show or hide these keys"],
   ];
@@ -1256,7 +1422,6 @@ export function createSwing({ ctx, walker, posts, look, Vector3, Mesh, Geometry,
   let toast = null;
   let cross = null;
   let shown = false;
-  let told = false;
   let hideAt = 0;
 
   function build() {
@@ -1358,10 +1523,8 @@ export function createSwing({ ctx, walker, posts, look, Vector3, Mesh, Geometry,
   function entered() {
     reset();
     active = true;
-    if (!told) {
-      told = true;
-      help(true, 20);
-    } else say("On foot \u00b7 click for mouse look \u00b7 K shows the keys", 3);
+    // the key panel is only shown when asked for with K
+    say("On foot \u00b7 click for mouse look \u00b7 K shows the keys", 3);
   }
 
   function tick(input) {
@@ -1437,7 +1600,7 @@ export function createSwing({ ctx, walker, posts, look, Vector3, Mesh, Geometry,
     cross?.classList.remove("on", "hit");
     webMark?.classList.remove("on", "away");
     zipMark?.classList.remove("on");
-    line.visible = false;
+    line.visible = stick.visible = false;
     if (shown) help(false);
     if (note) showNote("");
     view.air = false;
@@ -1458,6 +1621,15 @@ export function createSwing({ ctx, walker, posts, look, Vector3, Mesh, Geometry,
     entered,
     recover,
     rest,
+    wing,
+    broom,
+    get speed() {
+      return mode === "ground"
+        ? Math.hypot(walker.speed, strafe)
+        : mode === "climb"
+          ? 0
+          : Math.hypot(vel.x, vel.y, vel.z);
+    },
     get mode() {
       return mode;
     },
