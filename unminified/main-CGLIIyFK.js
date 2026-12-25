@@ -45,6 +45,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 */
 import { n as e, t } from "./rolldown-runtime-7wO0g93q.js";
+import { createSwing } from "./swing.js"; // added: on-foot swinging and climbing
 import { t as n } from "./places-BCaZKFKK.js";
 import {
   $ as r,
@@ -2306,6 +2307,7 @@ function kd(e, t, n, r, i = {}) {
     g = new Map(),
     _ = new Map(),
     v = new Map(),
+    footSets = [], // added
     y = new Set(),
     b = (t, n) => `${t},${n}` in e.packs;
   function x(e, t) {
@@ -2628,10 +2630,12 @@ function kd(e, t, n, r, i = {}) {
     return ((he.x = t), (he.z = n), !1);
   }
   let he = { x: 1 / 0, z: 1 / 0 };
-  function ge(e, t, n, r, i, a, o) {
+  function ge(e, t, n, r, i, a, o, q) {
+    // added: `q` casts against every building: the one an end of the ray is in, and those
+    // whose full-height walls the game leaves out in favour of a street-level model
     let s = 1,
       c = _e,
-      l = (Vn(e, n) ?? Vn(r, a))?.building ?? 0;
+      l = q ? 0 : ((Vn(e, n) ?? Vn(r, a))?.building ?? 0);
     c.length = 0;
     let u = Math.floor(Math.min(e, r) / 128),
       d = Math.floor(Math.max(e, r) / 128),
@@ -2644,7 +2648,7 @@ function kd(e, t, n, r, i = {}) {
           for (let u = 0; u < d.solids.length; u++) {
             let f = d.solids[u];
             c.includes(f) ||
-              (c.push(f), (s = Qee(f, e, t, n, r, i, a, o, y.size ? y : null, l, s)));
+              (c.push(f), (s = Qee(f, e, t, n, r, i, a, o, !q && y.size ? y : null, l, s)));
           }
       }
     return ((c.length = 0), s);
@@ -2699,11 +2703,13 @@ function kd(e, t, n, r, i = {}) {
           for (let t = 0; t < 8; t++) g.delete(Id(r.px * 8 + e, r.pz * 8 + t));
       }
     },
-    addSolids(e, t, n, r, i) {
+    addSolids(e, t, n, r, i, span) {
       let a = Id(e, t),
         o = v.get(a);
       (o?.solids && T(o.solids), o?.decks && D(o.decks));
       let s = { solids: n?.length ? Bee(n) : null, decks: r?.length ? Vee(r) : null };
+      // added: marks the walls of a bridge or viaduct, so on-foot movement can tell them apart
+      span && s.solids && (s.solids.span = !0);
       if (
         (s.solids && w(s.solids),
         s.decks && E(s.decks),
@@ -2806,6 +2812,37 @@ function kd(e, t, n, r, i = {}) {
     },
     sweep: (e, t, n, r, i) => ge(e, i, t, n, i, r, !1),
     sees: (e, t) => ge(e.x, e.y, e.z, t.x, t.y, t.z, !0),
+    // added: a ray that leaves no building out; `n` true skips walls too low to matter
+    ray: (e, t, n) => ge(e.x, e.y, e.z, t.x, t.y, t.z, !!n, !0),
+    // added: full-height walls of bridges and viaducts, kept apart from the game's own
+    // collision and used only on foot. `e` names the piece, `t` is its rows or null.
+    addFoot(e, t, r) {
+      let n = footSets.findIndex((t) => t.name === e);
+      n >= 0 && footSets.splice(n, 1);
+      if (t?.length) {
+        let n = Bee(t);
+        ((n.name = e), (n.tops = r?.length ? Vee(r) : null), footSets.push(n));
+      }
+    },
+    // added: the highest of their tops at or below `n`, or -Infinity
+    footTop(e, t, n) {
+      let r = -1 / 0;
+      for (let i = 0; i < footSets.length; i++) {
+        let a = footSets[i].tops;
+        a && nn(a, e, t, n, ae) && ae.y > r && (r = ae.y);
+      }
+      return r;
+    },
+    footSets: () => footSets,
+    // added: for walls the on-foot code makes itself: a set from [x0, z0, x1, z1, radius,
+    // base, height] rows, and a ray against one such set (`n` is the nearest hit so far)
+    makeSet: (e) => Bee(e),
+    rayIn: (s, e, t, n) => Qee(s, e.x, e.y, e.z, t.x, t.y, t.z, !1, null, 0, n),
+    // added: the deck sets (triangles of bridges, viaducts and stairs) of the tile at a point
+    decksAt: (e, t) => _.get(Id(Math.floor(e / 128), Math.floor(t / 128)))?.decks,
+    // added: the wall sets of the tile at a point, and the owners left out of them
+    solidsAt: (e, t) => _.get(Id(Math.floor(e / 128), Math.floor(t / 128)))?.solids,
+    skipped: y,
     whereabouts: pae(
       t,
       c,
@@ -35899,21 +35936,25 @@ function bG() {
             o = Math.min(1, Math.abs(i.speed) / 1.2);
           ((this.gone += Math.abs(i.speed) * r),
             (this.y = Number.isFinite(this.y) ? XU(this.y, t.at.y, 0.09, r) : t.at.y));
+          // added: in the air the eye keeps up with the body, and the view tips with the swing
+          let sw = i.state === `walking` ? SW?.view : null;
+          sw?.air && (this.y = t.at.y);
           let s = (this.gone / vG) * Math.PI,
             c = 0.012 * o * Math.sin(s),
-            l = t.yaw + n.yaw;
+            l = (sw?.mouse ? sw.heading : t.yaw) + n.yaw; // added: mouse look turns the view directly
           (this.view.at.set(
-            t.at.x + c * Math.cos(l),
+            t.at.x + c * Math.cos(l) + (sw?.x ?? 0),
             this.y + gG + o * 0.02 * Math.abs(Math.cos(s)),
-            t.at.z + c * Math.sin(l),
+            t.at.z + c * Math.sin(l) + (sw?.z ?? 0),
           ),
             oW(
               this.view.turn,
               l + 0.006 * GU(a, 0.4, 41),
-              -0.09 + n.pitch + 0.005 * GU(a, 0.5, 42),
-              0.004 * GU(a, 0.4, 43),
+              -0.09 + n.pitch + 0.005 * GU(a, 0.5, 42) + (sw?.pitch ?? 0) + (sw?.aim ?? 0),
+              0.004 * GU(a, 0.4, 43) + (sw?.roll ?? 0),
             ),
-            (this.view.fov = _G));
+            (this.view.fov = _G + (sw?.fov ?? 0)),
+            sw && SW.frame(r, this.view));
         }
       }));
   }))();
@@ -39653,7 +39694,16 @@ function GY() {
         KeyX: `lift`,
         KeyZ: `free`,
       }),
-      (MY = { KeyE: `use`, Enter: `use`, KeyR: `recover`, KeyB: `bell`, KeyV: `view` }),
+      (MY = {
+        KeyE: `use`,
+        Enter: `use`,
+        KeyR: `recover`,
+        KeyB: `bell`,
+        KeyV: `view`,
+        KeyF: `foot`, // added: on and off the bike anywhere
+        KeyK: `keys`, // added: the on-foot keys
+        KeyT: `aim`, // added: web targeting markers on and off
+      }),
       (NY = {
         hop: 0,
         use: 1,
@@ -40018,6 +40068,44 @@ function fX() {
     (RX = 0),
     eX(jX.x, jX.z, jX.yaw));
 }
+// added: get off the bike where it stands, and leave it there
+function swOff() {
+  if (CX.rider.state !== `riding` || FX || $.airborne) return;
+  let e = Math.sin($.yaw),
+    t = -Math.cos($.yaw);
+  ((Q.leftOn = !0),
+    Q.left.set($.at.x, $.at.y, $.at.z),
+    (Q.leftYaw = $.yaw),
+    (JX = null),
+    (tZ = `riding`),
+    TX.stand($.at.x + t * 0.75, $.at.z - e * 0.75, $.yaw, $.at.y + 0.4),
+    ($.speed = 0),
+    EX.reset(),
+    (CX.rider.state = `walking`),
+    (IX = -1),
+    (KX = null),
+    Xj(`ride`, null));
+}
+// added: bring the bike to the nearest street and ride on
+function swOn() {
+  if (CX.rider.state !== `walking` || IX >= 0) return;
+  let e = TX.at,
+    t = $l(CX.world, e.x, CX.world.groundY(e.x, e.z), e.z, TX.yaw, (e, t, n, r) =>
+      $.fits(e, t, n, r),
+    );
+  if (!t) {
+    SW.say(`No street near enough for the bike`);
+    return;
+  }
+  ((Q.leftOn = !1),
+    (JX = null),
+    $Y(t.x, t.z, t.yaw, t.y),
+    (WX = 1),
+    (CX.rider.state = `riding`),
+    (RX = 0),
+    SW.rest(),
+    eX(t.x, t.z, t.yaw));
+}
 function Rle() {
   let { state: e } = CX.rider,
     { at: t } = $,
@@ -40259,7 +40347,9 @@ var gX,
   cZ,
   lZ,
   uZ,
-  dZ;
+  dZ,
+  SW, // added: the on-foot swinging and climbing (swing.js)
+  swWas = !1;
 function fZ() {
   return (fZ = t(() => {
     (R(),
@@ -40380,6 +40470,18 @@ function fZ() {
             ($.bumped = (e, t) => CX.bus.send(`bump`, { strength: e, mover: t })),
             (wX = new kY(CX.world, (e, t, n, r) => CX.movers.near(e, t, n, r), DX, t)),
             (TX = new XY(CX.world, DX, t)),
+            (SW = createSwing({
+              ctx: CX,
+              walker: TX,
+              posts: t,
+              look: () => wG,
+              Vector3: z,
+              Mesh: Ee,
+              Geometry: te,
+              Attribute: B,
+              Material: vo,
+            })),
+            (window.__swing = SW),
             jle(CX),
             CX.bus.on(`jump`, ({ x: e, z: t, yaw: n, y: r }) => {
               if (
@@ -40464,11 +40566,23 @@ function fZ() {
               (t === `use`
                 ? zle()
                 : t === `recover`
-                  ? pX()
+                  ? e.state === `walking`
+                    ? SW.recover()
+                    : pX()
+                  : t === `foot`
+                    ? e.state === `riding`
+                      ? swOff()
+                      : swOn()
+                    : t === `keys`
+                      ? e.state === `walking` && SW.help()
+                      : t === `aim`
+                        ? e.state === `walking` && SW.targets()
                   : t === `bell`
                     ? e.state !== `inside` && CX.bus.send(`bell`, void 0)
                     : ((e.view = e.view === `bars` ? `chase` : `bars`),
                       CX.bus.send(`view`, e.view)));
+          let swNow = e.state === `walking` && IX < 0;
+          (swNow ? swWas || SW.entered() : SW.rest(), (swWas = swNow));
           switch (e.state) {
             case `riding`:
               Ble(t);
@@ -40480,7 +40594,7 @@ function fZ() {
               uX(t);
               break;
             case `walking`:
-              IX >= 0 ? ((IX += t), (IX > bX || lY.go > 0) && sX()) : TX.step(t, lY);
+              IX >= 0 ? ((IX += t), (IX > bX || lY.go > 0) && sX()) : SW.step(t, lY);
               break;
             case `inside`:
               (TX.step(t, lY), JX && iY(JX, TX.at.x, TX.at.z) < -0.75 && fX());
@@ -45768,7 +45882,8 @@ function S4() {
             a = n ?? r;
           (S.get(i) ?? null) !== a &&
             (S.set(i, a),
-            w.addSolids?.(b4 + e.index, t.index, n?.made.walls ?? null, n?.made.decks ?? null),
+            w.addSolids?.(b4 + e.index, t.index, n?.made.walls ?? null, n?.made.decks ?? null, void 0, !0),
+            w.addFoot?.(i, a?.made.foot ?? null, a?.made.footTops), // added
             T.tile?.(i, a?.made.stands ?? null));
         }
         let w, T;

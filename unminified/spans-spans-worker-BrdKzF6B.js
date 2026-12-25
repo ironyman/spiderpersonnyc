@@ -31,6 +31,8 @@ function _(e) {
     pieces: h ? [] : d.flatMap((e) => f(e, 1 / 0, `whole`, n())),
     stands: s.stands(),
     walls: s.walls(),
+    foot: Float32Array.from(s.footRows), // added
+    footTops: Float32Array.from(s.footTops), // added
     decks: s.decks(),
     errors: r,
   };

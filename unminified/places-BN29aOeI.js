@@ -333,6 +333,8 @@ function j() {
         stood = new Map();
         wallRows = [];
         deckRows = [];
+        footRows = []; // added: full-height walls of what is drawn, for moving about on foot
+        footTops = []; // added: and the tops of those pieces, as triangles, to stand on
         lod;
         detail;
         x0;
@@ -362,6 +364,15 @@ function j() {
                 (s || this.stood.set(e, (s = { at: [], tint: [] })),
                   s.at.push(t, n, r, i, a),
                   s.tint.push(o));
+              },
+              // added: [x0, z0, x1, z1, radius, base, height], as the wall rows are
+              foot: (e, t, n, r, i, a, o) => {
+                this.footRows.push(e, t, n, r, i, a, o);
+              },
+              // added: a flat top given as a ring of [x, y, z] points
+              footTop: (e) => {
+                for (let t = 2; t < e.length; t++)
+                  this.footTops.push(...e[0], ...e[t - 1], ...e[t]);
               },
               wall: (e, t, n, r, i = 0.05, a, o) => {
                 if (o !== void 0) {

@@ -5019,10 +5019,60 @@ function Xr() {
         pen(e, t) {
           return e === `solid` ? this.m.solid(void 0, t?.shadow) : this.m.pen(e, t?.shadow);
         }
+        // added: records the outline of an upright piece at least 2.5 m tall as walls
+        // for on-foot collision. `e` is its outline in the local x and z, from height
+        // `t` for `n` metres; `i` closes the outline into a ring.
+        foot(e, t, n, r = 0.03, i = !1) {
+          let a = this.m.sheet,
+            o = this.m.frame;
+          if (!a.foot || !(n >= 2.5)) return;
+          if (o.point(0, 1, 0)[1] - o.point(0, 0, 0)[1] < 0.97) return;
+          for (let s = 0, c = i ? e.length : e.length - 1; s < c; s++) {
+            let c = e[(s + 1) % e.length],
+              l = o.point(e[s][0], t, e[s][1]),
+              u = o.point(c[0], t, c[1]);
+            a.foot(l[0], l[2], u[0], u[2], r, l[1] + 1, n - 1);
+          }
+          i && e.length > 2 && a.footTop(e.map((e) => o.point(e[0], t + n, e[1])));
+        }
         box(e, t, n, r, i, a, o) {
+          // added
+          if (Math.min(i, o) >= 0.6)
+            this.foot(
+              [
+                [e - i / 2, n - o / 2],
+                [e + i / 2, n - o / 2],
+                [e + i / 2, n + o / 2],
+                [e - i / 2, n + o / 2],
+              ],
+              t,
+              r,
+              0.03,
+              !0,
+            );
+          else if (Math.max(i, o) >= 0.25) {
+            let s = Math.min(i, o) / 2,
+              c = Math.max(i, o) / 2 - s;
+            this.foot(
+              i > o
+                ? [
+                    [e - c, n],
+                    [e + c, n],
+                  ]
+                : [
+                    [e, n - c],
+                    [e, n + c],
+                  ],
+              t,
+              r,
+              s,
+            );
+          }
           G(this.m, e, t, n, r, i, a, o);
         }
         prism(e, t, n, r) {
+          // added
+          (r?.taper ?? 0) < 0.5 && this.foot(e, t, n - t, 0.03, !0);
           mn(this.m, e, t, n, r);
         }
         face(e, t) {
@@ -5047,6 +5097,29 @@ function Xr() {
           mr(this.m, e, t, n, r, i, a);
         }
         wall(e, t, n, r, i, a) {
+          // added
+          this.foot(
+            [
+              [e, 0],
+              [t, 0],
+            ],
+            n,
+            r - n,
+            0.05,
+          );
+          // added: and the top of the wall to stand on, as deep as the wall is thick to either
+          // side, since it is not known here which side is the face
+          if (r - n >= 2.5 && this.m.sheet.footTop) {
+            let o = this.m.frame,
+              s = -Math.max(0.3, a?.thick ?? 0.3);
+            o.point(0, 1, 0)[1] - o.point(0, 0, 0)[1] < 0.97 ||
+              this.m.sheet.footTop([
+                o.point(e, r, s),
+                o.point(t, r, s),
+                o.point(t, r, -s),
+                o.point(e, r, -s),
+              ]);
+          }
           or(this.m, e, t, n, r, i, a);
         }
         grid(e, t, n, r, i, a, o) {
@@ -5062,6 +5135,16 @@ function Xr() {
           yr(this.m, e, t, n, r);
         }
         column(e, t, n, r, i, a, o) {
+          // added
+          this.foot(
+            [
+              [e, n],
+              [e, n],
+            ],
+            t,
+            r,
+            i,
+          );
           br(this.m, e, t, n, r, i, a, o);
         }
         pilaster(e, t, n, r, i, a) {
