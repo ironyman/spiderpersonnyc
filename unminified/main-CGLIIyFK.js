@@ -52045,8 +52045,22 @@ function cde(e, t) {
             ),
           ]
         : []),
+      W8(
+        `div`,
+        `row`,
+        W8(`span`, ``, `Broom courier`),
+        G8(
+          `go`,
+          () => {
+            GM.courier.shift ? (GM.courier.stop(), _(`Minigames`, !0)) : (T.hide(), GM.courier.start());
+          },
+          GM.courier.shift ? `End shift` : `Go on shift`,
+        ),
+      ),
       W8(`h3`, ``, `Broom hoops`),
       ...GM.rules.map((e) => W8(`p`, ``, e)),
+      W8(`h3`, ``, `Broom courier`),
+      ...GM.courier.rules.map((e) => W8(`p`, ``, e)),
     ];
   }
   let g = { Finds: h, Settings: p, Controls: m, Minigames: gm };

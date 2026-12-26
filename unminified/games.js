@@ -15,6 +15,8 @@
 // pitch from the player's rings to the other side's, `h` up from its middle,
 // `v` across. Only drawing turns that back into the world.
 
+import { createCourier } from "./courier.js";
+
 const A = 62; // half the length of the air that is in play
 const B = 34; // half its width
 const H = 20; // half its height
@@ -584,6 +586,7 @@ export function createGames({ ctx, swing, walker, toWorld, go, Vector3, Mesh, Ge
   const spot = vec();
 
   function step(dt, input) {
+    courier.step(dt);
     if (!game.on) return idle();
     const P = game.pitch;
     if (swing.mode !== "broom") return end("Off the broom \u00b7 match abandoned");
@@ -833,9 +836,9 @@ export function createGames({ ctx, swing, walker, toWorld, go, Vector3, Mesh, Ge
       local(P, at.x, at.y + 1, at.z, spot);
       if ((spot.u / A) ** 2 + (spot.v / B) ** 2 < 1 && Math.abs(spot.h) < H) near = i;
     }
-    if (near >= 0 && performance.now() > hintAt) {
+    if (near >= 0 && !courier.shift && performance.now() > hintAt) {
       hintAt = performance.now() + 3000;
-      swing.say("Enter starts a match of broom hoops here", 2.8);
+      swing.say("Y starts a match of broom hoops here", 2.8);
     }
   }
 
@@ -936,6 +939,8 @@ export function createGames({ ctx, swing, walker, toWorld, go, Vector3, Mesh, Ge
     if (m.lastChild.textContent !== text) m.lastChild.textContent = text;
   }
 
+  const courier = createCourier({ ctx, swing, walker, mark, Mesh, Geometry, Attribute, Material });
+
   const w0 = { x: 0, y: 0, z: 0 };
   function put(m, P, p) {
     place(P, p.u, p.h, p.v, w0);
@@ -944,6 +949,7 @@ export function createGames({ ctx, swing, walker, toWorld, go, Vector3, Mesh, Ge
   }
 
   function frame(dt, cam) {
+    courier.frame(dt, cam);
     const at = walker.at;
     material.color.setScalar(1 - 0.6 * clamp(ctx.sky?.night ?? 0, 0, 1));
     for (const P of pitches)
@@ -1040,7 +1046,7 @@ export function createGames({ ctx, swing, walker, toWorld, go, Vector3, Mesh, Ge
 
   if (typeof window !== "undefined")
     window.addEventListener("keydown", (e) => {
-      if (e.code !== "Enter" || e.repeat || game.on || near < 0) return;
+      if (e.code !== "KeyY" || e.repeat || game.on || near < 0 || courier.shift) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLButtonElement) return;
       play(near, true);
     });
@@ -1048,13 +1054,14 @@ export function createGames({ ctx, swing, walker, toWorld, go, Vector3, Mesh, Ge
   return {
     step,
     frame,
+    courier,
     show,
     play,
     end: () => end("Match ended"),
     rest: () => end("Match abandoned"),
     rules: RULES,
     about:
-      "Broom hoops is played on the flying broom, on pitches hung in the air over the park and the rivers. Turn the pitches on to see them, fly into one and press Enter, or go straight to one from here.",
+      "Broom hoops is played on the flying broom, on pitches hung in the air over the park and the rivers. Turn the pitches on to see them, fly into one and press Y, or go straight to one from here.",
     get shown() {
       return shown;
     },
